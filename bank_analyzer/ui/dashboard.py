@@ -28,6 +28,9 @@ from .tabs import (
 )
 
 CONVERSION_STATE_KEY = "conversion"  # ConversionInfo of the last loaded statement
+# Success text of the last load. Kept in session_state so it survives the
+# st.rerun() that follows a load from the welcome page.
+LOAD_MESSAGE_STATE_KEY = "load_message"
 
 
 class DashboardApp:
@@ -89,11 +92,10 @@ class DashboardApp:
 
     def _render_sidebar(self) -> Optional[pd.DataFrame]:
         st.header(self.tr.t("sidebar.header"))
-        uploaded = st.file_uploader(
-            self.tr.t("sidebar.upload"), type=["csv", "xlsx", "xls", "pdf"]
-        )
-        if uploaded is not None and st.button(self.tr.t("sidebar.load_button"), type="primary"):
-            self._load(uploaded)
+        self._render_uploader(key="upload_sidebar")
+        message = st.session_state.pop(LOAD_MESSAGE_STATE_KEY, None)
+        if message:
+            st.success(message)
         self._render_conversion(st.session_state.get(CONVERSION_STATE_KEY))
 
         df: Optional[pd.DataFrame] = st.session_state.df
@@ -101,7 +103,22 @@ class DashboardApp:
             return None
         return self._date_filter(df)
 
-    def _load(self, uploaded) -> None:
+    def _render_uploader(self, key: str) -> bool:
+        """File picker and load button. True when a statement was loaded.
+
+        Used in the sidebar and on the welcome page. Two Streamlit widgets
+        with the same label need different keys, hence ``key``.
+        """
+        uploaded = st.file_uploader(
+            self.tr.t("sidebar.upload"), type=["csv", "xlsx", "xls", "pdf"], key=key
+        )
+        if uploaded is not None and st.button(
+            self.tr.t("sidebar.load_button"), type="primary", key=f"{key}_button"
+        ):
+            return self._load(uploaded)
+        return False
+
+    def _load(self, uploaded) -> bool:
         suffix = Path(uploaded.name).suffix.lower()
         with tempfile.NamedTemporaryFile(suffix=suffix, delete=False) as tmp:
             tmp.write(uploaded.getvalue())
@@ -110,20 +127,21 @@ class DashboardApp:
             classified = self.analyzer.load_and_classify(tmp_path)
         except RatesUnavailableError as exc:
             st.error(self.tr.t("currency.no_rates", code=exc.currency))
-            return
+            return False
         except Exception as exc:  # show any parsing problem to the user
             st.error(self.tr.t("sidebar.load_error", error=exc))
-            return
+            return False
         finally:
             tmp_path.unlink(missing_ok=True)
 
         added = self.analyzer.save_transactions(classified)
         history = self.analyzer.load_history()
         st.session_state.df = history if history is not None else classified
-        st.success(
-            self.tr.t("sidebar.load_success", count=len(classified), added=added)
+        st.session_state[LOAD_MESSAGE_STATE_KEY] = self.tr.t(
+            "sidebar.load_success", count=len(classified), added=added
         )
         st.session_state[CONVERSION_STATE_KEY] = self.analyzer.last_conversion
+        return True
 
     def _render_conversion(self, info: Optional[ConversionInfo]) -> None:
         """Which rates the last foreign statement was converted with."""
@@ -163,3 +181,5 @@ class DashboardApp:
         st.info(self.tr.t("welcome.info"))
         features = "\n".join(f"- {item}" for item in self.tr.t_list("welcome.features"))
         st.markdown(f"**{self.tr.t('welcome.features_title')}**\n{features}")
+        if self._render_uploader(key="upload_main"):
+            st.rerun()

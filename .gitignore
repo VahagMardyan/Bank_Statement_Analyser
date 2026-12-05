@@ -50,9 +50,11 @@ Thumbs.db
 ~$*.xlsx
 ~$*.xls
 training_data.csv
+labelled.csv
 
 /Real_Statements
 _upload.*
 
 .devcontainer
 bank_analyzer/data/exchange_rates.*
+UML/

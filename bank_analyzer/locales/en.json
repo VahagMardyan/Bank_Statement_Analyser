@@ -208,7 +208,7 @@
     }
   },
   "welcome": {
-    "info": "Upload a statement file (CSV, XLSX, XLS, PDF) using the sidebar to get started.",
+    "info": "To get started, upload the statement file (CSV, XLSX, XLS, PDF) from below or from the side panel.",
     "features_title": "Supported features:",
     "features": [
       "Statements from Ameriabank, ACBA, Inecobank, Evocabank and other banks",

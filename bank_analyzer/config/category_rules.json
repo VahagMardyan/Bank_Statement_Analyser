@@ -347,6 +347,14 @@
           "gyros",
           "գիռոս"
         ]
+      },
+      {
+        "name": "Cofee House",
+        "aliases": [
+          "coffee house",
+          "ch shrjanayin",
+          "կոֆե հաուս"
+        ]
       }
     ]
   },
@@ -876,7 +884,8 @@
       "аптека",
       "врач",
       "клиника",
-      "больница"
+      "больница",
+      "arnica"
     ],
     "merchants": [
       {
@@ -1482,7 +1491,9 @@
     ]
   },
   "Individual Entrepreneurs": {
-    "keywords": [],
+    "keywords": [
+      "jarko koryun"
+    ],
     "merchants": []
   }
 }

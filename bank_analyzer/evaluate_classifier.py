@@ -31,7 +31,9 @@ from modules.i18n import LocaleRepository
 from modules.ml_model import LearnedCategoryModel
 from modules.models import ClassificationMethod
 from modules.rules import InMemoryRuleRepository, JsonRuleRepository
-from modules.text_utils import ml_text
+from modules.text_utils import DEFAULT_NORMALIZER
+
+ml_text = DEFAULT_NORMALIZER.ml_text
 
 BASE = Path(__file__).resolve().parent
 RULES = BASE / "config" / "category_rules.json"
