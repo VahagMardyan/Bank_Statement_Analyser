@@ -25,6 +25,7 @@ from .tabs import (
     RecurringTab,
     TransactionExplorerTab,
     VisualAnalyticsTab,
+    rates_text,
 )
 
 CONVERSION_STATE_KEY = "conversion"  # ConversionInfo of the last loaded statement
@@ -147,8 +148,9 @@ class DashboardApp:
         """Which rates the last foreign statement was converted with."""
         if info is None or not info.converted:
             return
-        dates = ", ".join(d.isoformat() for d in info.rate_dates)
-        st.info(self.tr.t("currency.converted", code=info.currency, date=dates))
+        st.info(self.tr.t(
+            "currency.converted", code=info.currency, rates=rates_text(self.tr, info)
+        ))
         if info.approximate_rows:
             st.warning(self.tr.t("currency.approximate", count=info.approximate_rows))
         if info.stale:

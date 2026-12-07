@@ -12,7 +12,13 @@ import streamlit as st
 from modules.advisor import Advice, MonthForecast
 from modules.alerts import Alert, AlertKind, alerts_frame
 from modules.constants import DEFAULT_BUDGETS
-from modules.currency import BASE_CURRENCY, RatesUnavailableError
+from modules.currency import (
+    BASE_CURRENCY,
+    SOURCE_API,
+    SOURCE_CBA,
+    ConversionInfo,
+    RatesUnavailableError,
+)
 from modules.exporters import ExportStrategyFactory
 from modules.facade import BankAnalyzerFacade
 from modules.i18n import Translator
@@ -21,6 +27,25 @@ from modules.report import MIME as REPORT_MIME
 from modules.report import build_workbook
 
 from .common import format_dates, money
+
+
+def rates_text(tr: Translator, info: ConversionInfo) -> str:
+    """Which rates were used, e.g. "ԿԲ 04-12-2026-ի կուրսով"."""
+    parts = []
+    for source, one, many in (
+        (SOURCE_CBA, "currency.rates_cba_one", "currency.rates_cba_range"),
+        (SOURCE_API, "currency.rates_api_one", "currency.rates_api_range"),
+    ):
+        days = info.dates(source)
+        if len(days) == 1:
+            parts.append(tr.t(one, date=days[0].strftime("%d-%m-%Y")))
+        elif days:
+            parts.append(tr.t(
+                many,
+                first=days[0].strftime("%d-%m-%Y"),
+                last=days[-1].strftime("%d-%m-%Y"),
+            ))
+    return tr.t("currency.rates_and").join(parts)
 
 
 def advice_message(tr: Translator, a: Advice) -> str:
@@ -245,11 +270,9 @@ class TransactionExplorerTab(DashboardTab):
         except RatesUnavailableError:
             st.error(self.tr.t("currency.no_rates_display", code=currency))
             return df, BASE_CURRENCY
-        if info.rate_dates:
+        if info.rates_used:
             st.caption(self.tr.t(
-                "explorer.currency_note",
-                code=currency,
-                date=", ".join(d.isoformat() for d in info.rate_dates),
+                "explorer.currency_note", code=currency, rates=rates_text(self.tr, info)
             ))
         if info.approximate_rows:
             st.caption(self.tr.t("explorer.currency_approximate", count=info.approximate_rows))

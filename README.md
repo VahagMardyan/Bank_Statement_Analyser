@@ -4,7 +4,7 @@ A Streamlit app that reads bank statements (CSV, XLS, XLSX, PDF), puts every tra
 
 Each person has their own account. Uploaded transactions are saved in MySQL, so the dashboard shows your whole history, not just the last file, and uploading the same statement twice doesn't create duplicates. From that history the app finds recurring payments (subscriptions, rent, utilities) and the date each one is due next. It also forecasts the month's spending, warns when a category is heading over budget, flags payments that look suspicious, and can email reminders before payments are due.
 
-Statements don't have to be in AMD. A USD, EUR, RUB or other foreign statement is converted to AMD with saved exchange rates, and the transaction table can be shown and downloaded in any of the supported currencies.
+Statements don't have to be in AMD. A USD, EUR, RUB or other foreign statement is converted to AMD at the Central Bank of Armenia rate of each transaction's day, and the transaction table can be shown and downloaded in any of the supported currencies.
 
 The interface is in Armenian and English. Another language is one more JSON file.
 
@@ -27,7 +27,7 @@ The project follows SOLID principles and implements these design patterns:
 | **Factory Method**                  | `BankAnalyzerFacade.for_user(user_id)`                                                                                                                                                         | Builds a facade whose rules, ML examples, history and recurring payments all belong to one user. The UI doesn't need to know how it's assembled                                |
 | **Parameter Object**                | `ClassificationRequest` (`models.py`)                                                                                                                                                          | Raw text, cleaned text, bank description and excluded categories travel together; text is cleaned once per row                                                                 |
 | **Value Object**                    | `ClassificationResult`, `KPIMetrics`, `ParsedAmounts`, `Prediction`, `User`, `RecurringPayment`, `Period` (frozen dataclasses)                                                                 | Immutable results. `User` has no password hash on purpose, since it lives in the Streamlit session                                                                             |
-| **Dependency Injection / Protocol** | `StatementLoaderProtocol`, `ClassifierProtocol`, `SelfTrainingClassifier`, `Translator`, `RateSource`                                                                                          | High-level code depends on interfaces, so the loader, classifier, model, language and exchange rate source can be swapped or mocked in tests                                   |
+| **Dependency Injection / Protocol** | `StatementLoaderProtocol`, `ClassifierProtocol`, `SelfTrainingClassifier`, `Translator`, `RateSource`, `DailyRateSource`                                                                                          | High-level code depends on interfaces, so the loader, classifier, model, language and exchange rate sources (CBA, currencyapi) can be swapped or mocked in tests                                   |
 
 How SOLID shows up:
 
@@ -118,7 +118,7 @@ UML class diagrams are in `UML/Mmd_Files/` (Mermaid source) and `UML/Png_Files/`
 - Python 3.10+
 - MySQL 8 or TiDB Cloud. The upsert queries use `ON DUPLICATE KEY UPDATE col = VALUES(col)`, which both accept. TiDB doesn't run the newer `INSERT ... AS new` form, so the code doesn't use it.
 - Python packages from `requirements.txt` (in the repository root): pandas, scikit-learn, scipy, pdfplumber, openpyxl, xlrd, streamlit, plotly, and for the database and accounts sqlalchemy, pymysql, cryptography, certifi, python-dotenv, bcrypt
-- A free [currencyapi.com](https://currencyapi.com) key, only if you load statements in currencies other than AMD
+- Internet access for the Central Bank of Armenia rates (no key needed). A free [currencyapi.com](https://currencyapi.com) key is optional: it's only used for a currency the CBA doesn't quote, or when the CBA can't be reached and no CBA rate is saved yet
 
 ## Installation
 
@@ -148,7 +148,7 @@ DB_USER=root
 DB_PASSWORD=your_password
 DB_NAME=bank_analyser
 
-# Only for statements in other currencies
+# Optional: backup rates for currencies the Central Bank doesn't quote
 CURRENCY_API_KEY=your_currencyapi_key
 ```
 
@@ -306,15 +306,29 @@ The statement currency is found in this order:
 
 The `Արժույթ` column in Ameriabank xlsx files is the currency of each purchase, not of the account, so it isn't trusted on its own. A Netflix payment in USD on an AMD card stays an AMD row with the amount the bank charged.
 
-Exchange rates come from [currencyapi.com](https://currencyapi.com) (free plan: 300 requests a month) with the key from `CURRENCY_API_KEY`. They're saved in `data/exchange_rates.json`. The app downloads them only when a foreign statement or currency needs them, and at most every 3 days. A new dated snapshot is added only if some currency moved 3% or more against AMD since the last one. Otherwise the file just records when it was checked. That keeps it at roughly 10 requests a month. Both numbers can be changed in `.env` with `CURRENCY_REFRESH_DAYS` and `CURRENCY_CHANGE_PCT`.
+Exchange rates are the official ones of the Central Bank of Armenia (CBA), from its free web service `api.cba.am/exchangerates.asmx` (`ExchangeRatesByDate`, no key needed). Each transaction is converted at the rate of its own day:
 
-Each transaction is converted with the newest snapshot on or before its date. Transactions older than the first snapshot use the first one, and the app says their AMD amounts are approximate. If the API can't be reached, the last saved rates are used. With no saved rates at all, the upload stops and asks for the key. After a failed download the app waits 6 hours before trying again (5 minutes if a needed currency is missing from the file), so Streamlit reruns don't eat the monthly limit.
+- Saturday and Sunday use Friday's rates. A transaction on Sunday 06-12-2026 is converted at the rate of Friday 04-12-2026.
+- On a holiday the CBA publishes nothing, so the previous working day's rates are used.
+- A transaction from today, before the CBA has published today's rates, uses the previous ones. Those aren't saved, so once today's rates are out they replace them.
+
+Every CBA day is downloaded once and saved in `data/exchange_rates.json`, so loading the same statement again makes no requests. The sidebar and the Transaction Explorer say which rates were used, for example "ԿԲ 04-12-2026-ի կուրսով", or the first and last date when the transactions span several days.
+
+[currencyapi.com](https://currencyapi.com) (free plan: 300 requests a month, key in `CURRENCY_API_KEY`) is only a backup. It's asked for a currency the CBA has no rate for, or when the CBA can't be reached and no CBA rate for that currency is saved yet. It gives only the latest rates, at most every 3 days (`CURRENCY_REFRESH_DAYS` in `.env`), and each download is saved as a new dated snapshot.
+
+If the CBA can't be reached for some day, the nearest earlier saved CBA rate is used and the app says those amounts are approximate. A failed day is tried again after 10 minutes, not on every click. With no rate at all, the upload stops with a message. After a failed currencyapi download the app waits 6 hours before trying again (5 minutes if a needed currency is missing from the file).
+
+To check the CBA service from your computer, run this from `bank_analyzer`. It prints which day's rates apply to the date you give and the AMD price of each supported currency:
+
+```powershell
+python -m modules.currency 2026-12-06
+```
 
 The values from the statement are kept in `original_amount` and `original_currency`. The duplicate check uses them, not the AMD amount, so loading the same USD statement again after the rates changed adds nothing.
 
 The Transaction Explorer has a currency picker. The table and its CSV or Excel download use the chosen currency, and the file name ends with its code (`transactions_export_USD.xlsx`). Each row is converted at the rate of its own date, and rows that were already in that currency show their original amount exactly. The saved data stays in AMD.
 
-On Streamlit Cloud the rates file is lost when the app restarts, which costs one extra request.
+On Streamlit Cloud the rates file is lost when the app restarts, so the CBA days are downloaded again when they're next needed.
 
 ## Email reminders
 
@@ -383,7 +397,7 @@ Every account has its own language. You pick it when you create the account (the
 6. Upload `data/fake_statement_recurring_demo.csv` and open the **Recurring Payments** tab (see [Recurring payments](#recurring-payments) for the expected list)
 7. Open **Advisor**: with the default budgets it warns about Insurance (a 45,000 quarterly payment against a 20,000 monthly limit) and Supermarket
 8. In **Budget & Anomalies**, pick a month and download its report
-9. With `CURRENCY_API_KEY` set, upload a statement in another currency. The sidebar shows which rates were used. In the **Transaction Explorer**, switch the currency and download the table
+9. Upload a statement in another currency. The sidebar shows which rates were used. In the **Transaction Explorer**, switch the currency and download the table
 
 ## Supported banks and formats
 

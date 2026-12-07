@@ -24,11 +24,11 @@
     "date_range": "Date Range"
   },
   "currency": {
-    "converted": "This statement is in {code}. Amounts were converted to AMD at the rates of {date}.",
-    "approximate": "{count} transactions are older than the first saved rates, so their AMD amounts are approximate.",
-    "stale": "Fresh rates could not be downloaded, so the last saved ones were used.",
-    "no_rates": "This statement is in {code}, but there are no exchange rates yet. Add CURRENCY_API_KEY to .env (or to Streamlit Secrets) and load the file again.",
-    "no_rates_display": "There is no exchange rate for {code} yet, so amounts are shown in AMD. Check CURRENCY_API_KEY and try again in a few minutes.",
+    "converted": "This statement is in {code}. Amounts were converted to AMD {rates}.",
+    "approximate": "The rate of the day could not be downloaded for {count} transactions, so the nearest saved rate was used and their AMD amounts are approximate.",
+    "stale": "Some rates could not be downloaded, so the last saved ones were used.",
+    "no_rates": "This statement is in {code}, but no rate could be downloaded from the CBA or from currencyapi.com. Check your internet connection and CURRENCY_API_KEY, then load the file again.",
+    "no_rates_display": "No rate for {code} could be downloaded, so amounts are shown in AMD. Try again in a few minutes.",
     "names": {
       "AMD": "Armenian dram",
       "USD": "US dollar",
@@ -38,7 +38,12 @@
       "GEL": "Georgian lari",
       "AED": "UAE dirham",
       "CNY": "Chinese yuan"
-    }
+    },
+    "rates_cba_one": "at the CBA rate of {date}",
+    "rates_cba_range": "at CBA rates, each transaction at the rate of its own day ({first} – {last})",
+    "rates_api_one": "at the currencyapi.com rate of {date}",
+    "rates_api_range": "at currencyapi.com rates ({first} – {last})",
+    "rates_and": ", and the rest "
   },
   "auth": {
     "login_tab": "Sign in",
@@ -123,8 +128,8 @@
     "search": "Search Description",
     "select_columns": "Select Columns to Display & Export",
     "currency": "Currency",
-    "currency_note": "Amounts in {code}, converted from AMD at the rates of {date}. Stored data stays in AMD.",
-    "currency_approximate": "{count} transactions are older than the first saved rates, so their amounts are approximate.",
+    "currency_note": "Amounts in {code}, converted from AMD {rates}. Stored data stays in AMD.",
+    "currency_approximate": "The rate of the day could not be downloaded for {count} transactions, so their amounts are approximate.",
     "no_columns": "Please select at least one column to display and export.",
     "export_format": "Export Format",
     "download": "📥 Download as {format}",
