@@ -18,19 +18,29 @@ Adding a tab = writing one subclass in ``ui/tabs.py`` and adding it to
 There is no UI text in the code: every label comes from ``locales/<lang>.json``
 through :class:`modules.i18n.Translator`. Category keys and transaction types
 stay English in the data; the translator only changes how they are shown.
+
+Fast first paint: the imports at the top of this file are light on purpose
+(no pandas, no project modules). The page title and a loading spinner are
+drawn first, and only then are the pages imported (pandas, plotly and the
+whole project, about 2 s on the first run after ``streamlit run``). Without
+this the browser showed an empty page for those seconds.
 """
 
 from __future__ import annotations
 
-from typing import Optional
+import sys
+from typing import TYPE_CHECKING, Any, Optional
 
 import streamlit as st
 
 from modules.i18n import DEFAULT_LANGUAGE, Locale, LocaleRepository, Translator
-from modules.models import User
-from ui.auth_page import AuthPage
-from ui.common import BASE_DIR, LANGUAGE_STATE_KEY, USER_STATE_KEY, write_pending_cookie
-from ui.dashboard import DashboardApp
+from ui.state_keys import BASE_DIR, LANGUAGE_STATE_KEY, USER_STATE_KEY
+
+if TYPE_CHECKING:
+    from modules.models import User
+
+# Imported last by _import_pages(); once it is in sys.modules, so is the rest.
+HEAVY_MODULE = "ui.dashboard"
 
 
 @st.cache_resource
@@ -41,6 +51,15 @@ def load_locales() -> dict[str, Locale]:
     in the Streamlit menu to see the change.
     """
     return LocaleRepository(BASE_DIR / "locales").load_all()
+
+
+def _import_pages() -> tuple[Any, Any, Any]:
+    """The heavy imports. Slow only the first time; Python keeps them after that."""
+    from ui.auth_page import AuthPage
+    from ui.common import write_pending_cookie
+    from ui.dashboard import DashboardApp
+
+    return AuthPage, write_pending_cookie, DashboardApp
 
 
 def main() -> None:
@@ -54,6 +73,22 @@ def main() -> None:
         layout="wide",
         initial_sidebar_state="expanded",
     )
+
+    # Created on every run so later elements keep the same positions
+    # (see write_pending_cookie). Holds the title and spinner while the
+    # pages load, and is emptied before the real page is drawn.
+    shell = st.empty()
+    if HEAVY_MODULE in sys.modules:
+        pages = _import_pages()
+    else:
+        with shell.container():
+            st.title(tr.t("app.title"))
+            st.caption(tr.t("app.caption"))
+            with st.spinner(tr.t("app.loading")):
+                pages = _import_pages()
+    shell.empty()
+    AuthPage, write_pending_cookie, DashboardApp = pages
+
     write_pending_cookie()
     user: Optional[User] = st.session_state.get(USER_STATE_KEY)
     if user is None:

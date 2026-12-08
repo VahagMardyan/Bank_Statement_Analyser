@@ -19,6 +19,10 @@ Every language is ONE JSON file in ``locales/`` (e.g. ``hy.json``, ``en.json``):
 Anything missing in a language falls back to ``FALLBACK_LANGUAGE`` and then to
 the key itself, so a half-translated file never crashes the app.
 
+pandas is imported only inside :meth:`Translator.localize`. ``app.py`` uses
+this module to draw the page title before the heavy imports, so it must load
+fast.
+
 Patterns: Repository (``LocaleRepository`` hides the files) and a Translator
 object injected into the UI instead of hard-coded strings.
 """
@@ -29,9 +33,10 @@ import json
 import logging
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Iterator, Optional
+from typing import TYPE_CHECKING, Any, Iterator, Optional
 
-import pandas as pd
+if TYPE_CHECKING:
+    import pandas as pd
 
 logger = logging.getLogger(__name__)
 
@@ -213,6 +218,8 @@ class Translator:
     def localize(self, df: pd.DataFrame, headers: bool = True) -> pd.DataFrame:
         """Display copy: translated categories/types/methods, yes/no for
         booleans, and (optionally) translated column headers."""
+        import pandas as pd
+
         out = df.copy()
         mappers = {
             "category": self.category,

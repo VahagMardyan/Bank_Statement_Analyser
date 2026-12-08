@@ -32,6 +32,10 @@ CONVERSION_STATE_KEY = "conversion"  # ConversionInfo of the last loaded stateme
 # Success text of the last load. Kept in session_state so it survives the
 # st.rerun() that follows a load from the welcome page.
 LOAD_MESSAGE_STATE_KEY = "load_message"
+# Which tab is open (st.tabs keeps the tab's label here).
+ACTIVE_TAB_KEY = "active_tab"
+# title_keys of the tabs opened at least once in this session.
+VISITED_TABS_KEY = "visited_tabs"
 
 
 class DashboardApp:
@@ -79,10 +83,31 @@ class DashboardApp:
             return
 
         self._render_metrics(self.analyzer.compute_kpis(df))
-        for tab, container in zip(self.tabs, st.tabs([t.title for t in self.tabs])):
+        self._render_tabs(df)
+
+    def _render_tabs(self, df: pd.DataFrame) -> None:
+        """Draw a tab the first time it is opened, then keep it.
+
+        Plain st.tabs ran all six tabs on every run, which made the first
+        load slow. Fully lazy tabs (only the open one runs) made every switch
+        draw the tab again from scratch. In between: on_change="rerun" tells
+        us which tab is open, and every tab opened once in this session keeps
+        being drawn. The first load draws one tab, a new tab is drawn once,
+        and going back to a tab you've seen shows it at once, with its
+        filters as you left them.
+        """
+        containers = st.tabs(
+            [t.title for t in self.tabs], key=ACTIVE_TAB_KEY, on_change="rerun"
+        )
+        visited: set[str] = st.session_state.setdefault(VISITED_TABS_KEY, set())
+        for tab, container in zip(self.tabs, containers):
+            if container.open:
+                visited.add(tab.title_key)
+            if tab.title_key not in visited:
+                continue
             with container:
                 # A fragment: a widget inside this tab (a filter, the slider,
-                # the currency picker) reruns only this tab, not all six.
+                # the currency picker) reruns only this tab, not the page.
                 # Actions that change data call st.rerun(), which reruns
                 # the whole page.
                 st.fragment(tab.render)(df)

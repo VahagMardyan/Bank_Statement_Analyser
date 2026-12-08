@@ -12,7 +12,8 @@
   "app": {
     "page_title": "Bank Statement Analyzer",
     "title": "🏦 Bank Statement Analyzer",
-    "caption": "Parse, categorize, and visualize bank statements from Armenian and international banks."
+    "caption": "Parse, categorize, and visualize bank statements from Armenian and international banks.",
+    "loading": "Loading…"
   },
   "sidebar": {
     "header": "Configuration",

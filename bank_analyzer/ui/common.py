@@ -5,7 +5,6 @@ from __future__ import annotations
 import base64
 import re
 from functools import lru_cache
-from pathlib import Path
 from typing import Optional
 
 import pandas as pd
@@ -15,15 +14,16 @@ from modules.i18n import Translator
 from modules.models import User
 from modules.remember import REMEMBER_DAYS, RememberMeService
 
-USER_STATE_KEY = "user"
+# Defined in state_keys (no heavy imports, so app.py can use them early);
+# re-exported here for the rest of the UI.
+from .state_keys import BASE_DIR, LANGUAGE_STATE_KEY, USER_STATE_KEY
+
 FLASH_STATE_KEY = "flash"  # locale key of a success message shown after st.rerun()
 REMEMBER_STATE_KEY = "remember"  # this session came from / created a remember-me cookie
 COOKIE_STATE_KEY = "pending_cookie"  # cookie value to write on the next run ("" = delete)
 COOKIE_CHECKED_KEY = "cookie_checked"
 REMEMBER_COOKIE = "bsa_remember"
-BASE_DIR = Path(__file__).resolve().parent.parent  # bank_analyzer/
 DATE_DISPLAY_FORMAT = "%Y-%m-%d, %H:%M"
-LANGUAGE_STATE_KEY = "language"
 # Set by code (sign-in, account settings) and applied by render_language_switch
 # before the radio is drawn: a widget's own key can't be changed after that.
 PENDING_LANGUAGE_KEY = "pending_language"
@@ -33,6 +33,11 @@ FLAG_UNICODE_RANGE = (
     "U+1F1E6-1F1FF, U+1F3F4, U+E0062-E0063, U+E0065, U+E0067, "
     "U+E006C, U+E006E, U+E0073-E0074, U+E0077, U+E007F"
 )
+
+__all__ = [
+    "BASE_DIR", "LANGUAGE_STATE_KEY", "USER_STATE_KEY", "FLASH_STATE_KEY",
+    "REMEMBER_STATE_KEY", "COOKIE_STATE_KEY", "COOKIE_CHECKED_KEY",
+]
 
 
 def format_dates(df: pd.DataFrame) -> pd.DataFrame:
@@ -142,8 +147,6 @@ def money(value: float) -> str:
 
 
 @lru_cache(maxsize=1)
-
-
 def flag_font_css() -> str:
     """CSS that makes flag emoji render on every OS.
 
@@ -156,8 +159,6 @@ def flag_font_css() -> str:
         return ""
     data = base64.b64encode(FLAG_FONT_PATH.read_bytes()).decode("ascii")
     return f"""<style>
-
-
 @font-face {{
   font-family: "Twemoji Country Flags";
   unicode-range: {FLAG_UNICODE_RANGE};
