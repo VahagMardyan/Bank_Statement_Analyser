@@ -41,8 +41,8 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 DEFAULT_LOCALES_DIR = Path(__file__).resolve().parent.parent / "locales"
-DEFAULT_LANGUAGE = "hy"
-FALLBACK_LANGUAGE = "en"
+DEFAULT_LANGUAGE = "en"
+FALLBACK_LANGUAGE = "hy"
 
 
 @dataclass(frozen=True)

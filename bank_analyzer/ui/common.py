@@ -16,7 +16,7 @@ from modules.remember import REMEMBER_DAYS, RememberMeService
 
 # Defined in state_keys (no heavy imports, so app.py can use them early);
 # re-exported here for the rest of the UI.
-from .state_keys import BASE_DIR, LANGUAGE_STATE_KEY, USER_STATE_KEY
+from .state_keys import BASE_DIR, LANGUAGE_STATE_KEY, PENDING_LANGUAGE_KEY, USER_STATE_KEY
 
 FLASH_STATE_KEY = "flash"  # locale key of a success message shown after st.rerun()
 REMEMBER_STATE_KEY = "remember"  # this session came from / created a remember-me cookie
@@ -24,9 +24,6 @@ COOKIE_STATE_KEY = "pending_cookie"  # cookie value to write on the next run (""
 COOKIE_CHECKED_KEY = "cookie_checked"
 REMEMBER_COOKIE = "bsa_remember"
 DATE_DISPLAY_FORMAT = "%Y-%m-%d, %H:%M"
-# Set by code (sign-in, account settings) and applied by render_language_switch
-# before the radio is drawn: a widget's own key can't be changed after that.
-PENDING_LANGUAGE_KEY = "pending_language"
 FLAG_FONT_PATH = BASE_DIR / "assets" / "fonts" / "TwemojiCountryFlags.woff2"
 # Code points of flag emoji only: the font is used for nothing else.
 FLAG_UNICODE_RANGE = (
@@ -35,7 +32,7 @@ FLAG_UNICODE_RANGE = (
 )
 
 __all__ = [
-    "BASE_DIR", "LANGUAGE_STATE_KEY", "USER_STATE_KEY", "FLASH_STATE_KEY",
+    "BASE_DIR", "LANGUAGE_STATE_KEY", "PENDING_LANGUAGE_KEY", "USER_STATE_KEY", "FLASH_STATE_KEY",
     "REMEMBER_STATE_KEY", "COOKIE_STATE_KEY", "COOKIE_CHECKED_KEY",
 ]
 
@@ -117,9 +114,15 @@ def render_language_switch(tr: Translator) -> None:
         st.markdown(css, unsafe_allow_html=True)
     languages = tr.languages()
     codes = list(languages)
+    # app.py applies a pending switch at the start of the run. A cookie
+    # sign-in asks for one later in the same run, so it is applied here too.
     pending = st.session_state.pop(PENDING_LANGUAGE_KEY, None)
     if pending in codes:
         st.session_state[LANGUAGE_STATE_KEY] = pending
+    # Sync the translator before the label is built: the label used to be
+    # translated with the old language, so after a switch it showed
+    # "Language" on an Armenian page until the next click.
+    tr.language = st.session_state.get(LANGUAGE_STATE_KEY, tr.language)
     options = {}
     # After sign-out the language is put back into session_state by code;
     # passing a default index as well would make Streamlit show a warning.

@@ -34,7 +34,7 @@ from typing import TYPE_CHECKING, Any, Optional
 import streamlit as st
 
 from modules.i18n import DEFAULT_LANGUAGE, Locale, LocaleRepository, Translator
-from ui.state_keys import BASE_DIR, LANGUAGE_STATE_KEY, USER_STATE_KEY
+from ui.state_keys import BASE_DIR, LANGUAGE_STATE_KEY, PENDING_LANGUAGE_KEY, USER_STATE_KEY
 
 if TYPE_CHECKING:
     from modules.models import User
@@ -65,7 +65,14 @@ def _import_pages() -> tuple[Any, Any, Any]:
 def main() -> None:
     # A new Translator per run (it holds the current language), but the
     # parsed files behind it are shared.
-    tr = Translator(load_locales())
+    locales = load_locales()
+    # Apply a language switch asked for on the previous run (sign-in,
+    # account settings) before anything is drawn. Done later, the page
+    # title and the language radio's label stayed in the old language.
+    pending = st.session_state.pop(PENDING_LANGUAGE_KEY, None)
+    if pending in locales:
+        st.session_state[LANGUAGE_STATE_KEY] = pending
+    tr = Translator(locales)
     tr.language = st.session_state.get(LANGUAGE_STATE_KEY, DEFAULT_LANGUAGE)
     st.set_page_config(
         page_title=tr.t("app.page_title"),

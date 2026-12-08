@@ -13,3 +13,4 @@ from pathlib import Path
 BASE_DIR = Path(__file__).resolve().parent.parent  # bank_analyzer/
 USER_STATE_KEY = "user"
 LANGUAGE_STATE_KEY = "language"
+PENDING_LANGUAGE_KEY = "pending_language"
