@@ -10,6 +10,13 @@ Where the training data comes from:
 
 Sources 2 and 3 are kept by a :class:`TrainingExampleStore` (CSV by default)
 and grow with every statement you load.
+
+Training is lazy: the stored rows are read and the model is fitted on the
+first prediction, not when the object is created. Signing in builds a
+classifier, but only loading a statement actually needs the model, so the
+dashboard opens without waiting for a fit. For the same reason sklearn and
+scipy are imported inside the methods that use them (they take a few
+seconds to import).
 """
 
 from __future__ import annotations
@@ -23,13 +30,13 @@ from typing import TYPE_CHECKING, Any, Iterable, Optional
 
 import numpy as np
 import pandas as pd
-from scipy.sparse import hstack
-from sklearn.feature_extraction.text import TfidfVectorizer
-from sklearn.linear_model import LogisticRegression
 
 from .text_utils import DEFAULT_NORMALIZER, TextNormalizer
 
 if TYPE_CHECKING:
+    from sklearn.feature_extraction.text import TfidfVectorizer
+    from sklearn.linear_model import LogisticRegression
+
     from .rules import RuleSet
 
 logger = logging.getLogger(__name__)
@@ -120,17 +127,30 @@ class LearnedCategoryModel:
         self._word_vec: Optional[TfidfVectorizer] = None
         self._clf: Optional[LogisticRegression] = None
         self._seed_rows: list[dict[str, str]] = []
-        self.user_rows = self._store.load()
+        self._user_rows: Optional[pd.DataFrame] = None  # read from the store on first use
+        self._stale = True  # training data changed since the last fit
 
     @property
     def store_path(self) -> Optional[Path]:
         return getattr(self._store, 'path', None)
 
+    @property
+    def user_rows(self) -> pd.DataFrame:
+        """Stored training rows; the store is read the first time they're needed."""
+        if self._user_rows is None:
+            self._user_rows = self._store.load()
+        return self._user_rows
+
+    @user_rows.setter
+    def user_rows(self, rows: pd.DataFrame) -> None:
+        self._user_rows = rows
+        self._stale = True
+
     # RuleSet observer
     def on_rules_changed(self, rules: "RuleSet") -> None:
-        """Rules changed -> refresh the seed rows and retrain."""
+        """Rules changed -> refresh the seed rows; retrain before the next prediction."""
         self.set_seed_from_rules(rules)
-        self.fit()
+        self._stale = True
 
     def set_seed_from_rules(self, rules: "RuleSet") -> None:
         seed = TrainingSource.SEED.value
@@ -138,6 +158,7 @@ class LearnedCategoryModel:
             {"text": text, "category": category, "source": seed}
             for category, text in rules.iter_rule_texts()
         ]
+        self._stale = True
 
     # data
     def add_examples(
@@ -162,7 +183,8 @@ class LearnedCategoryModel:
         if new.empty:
             return 0
 
-        combined = pd.concat([self.user_rows, new], ignore_index=True)
+        current = self.user_rows
+        combined = pd.concat([current, new], ignore_index=True)
         # For the same text keep the strongest source, then the latest row.
         combined["_prio"] = combined["source"].map(
             {s.value: s.priority for s in TrainingSource}
@@ -174,7 +196,7 @@ class LearnedCategoryModel:
             .drop(columns=["_prio", "index"])
             .reset_index(drop=True)
         )
-        added = len(combined) - len(self.user_rows)
+        added = len(combined) - len(current)
         self.user_rows = combined
         if persist:
             self._store.save(self.user_rows)
@@ -190,17 +212,28 @@ class LearnedCategoryModel:
     def _features(self, texts: list[str], fit: bool = False) -> Any:
         if self._char_vec is None or self._word_vec is None:
             raise RuntimeError("Model is not fitted.")
+        from scipy.sparse import hstack
+
         if fit:
             parts = [self._char_vec.fit_transform(texts), self._word_vec.fit_transform(texts)]
         else:
             parts = [self._char_vec.transform(texts), self._word_vec.transform(texts)]
         return hstack(parts).tocsr()
 
+    def _ensure_fitted(self) -> None:
+        """Fit now if the rules or training rows changed since the last fit."""
+        if self._stale:
+            self.fit()
+
     def fit(self, frame: Optional[pd.DataFrame] = None) -> "LearnedCategoryModel":
         frame = self.training_frame() if frame is None else frame
+        self._stale = False
         if frame.empty or frame["category"].nunique() < 2:
             self._clf = None
             return self
+
+        from sklearn.feature_extraction.text import TfidfVectorizer
+        from sklearn.linear_model import LogisticRegression
 
         # char_wb n-grams: robust to typos and transliteration (starbuks ~ starbucks)
         self._char_vec = TfidfVectorizer(
@@ -222,9 +255,11 @@ class LearnedCategoryModel:
 
     @property
     def classes(self) -> list[str]:
+        self._ensure_fitted()
         return list(self._clf.classes_) if self._clf is not None else []
 
     def predict_proba(self, texts: list[str]) -> np.ndarray:
+        self._ensure_fitted()
         if self._clf is None:
             raise RuntimeError("Model is not fitted.")
         return self._clf.predict_proba(
@@ -233,6 +268,7 @@ class LearnedCategoryModel:
 
     def predict(self, text: str, exclude: frozenset[str] = frozenset()) -> Optional[Prediction]:
         """Return the best class, or None if the model is not confident enough."""
+        self._ensure_fitted()
         if self._clf is None:
             return None
         cleaned = self._normalizer.ml_text(text)

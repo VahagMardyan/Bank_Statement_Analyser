@@ -26,15 +26,27 @@ from typing import Optional
 
 import streamlit as st
 
-from modules.i18n import DEFAULT_LANGUAGE, Translator
+from modules.i18n import DEFAULT_LANGUAGE, Locale, LocaleRepository, Translator
 from modules.models import User
 from ui.auth_page import AuthPage
 from ui.common import BASE_DIR, LANGUAGE_STATE_KEY, USER_STATE_KEY, write_pending_cookie
 from ui.dashboard import DashboardApp
 
 
+@st.cache_resource
+def load_locales() -> dict[str, Locale]:
+    """Locale files, read once per server process instead of on every rerun.
+
+    After editing a locale JSON, restart the app or press C (Clear cache)
+    in the Streamlit menu to see the change.
+    """
+    return LocaleRepository(BASE_DIR / "locales").load_all()
+
+
 def main() -> None:
-    tr = Translator.from_directory(BASE_DIR / "locales")
+    # A new Translator per run (it holds the current language), but the
+    # parsed files behind it are shared.
+    tr = Translator(load_locales())
     tr.language = st.session_state.get(LANGUAGE_STATE_KEY, DEFAULT_LANGUAGE)
     st.set_page_config(
         page_title=tr.t("app.page_title"),

@@ -12,6 +12,10 @@ Order (assembled by :class:`ClassificationChainBuilder`):
 
 Each handler receives a :class:`ClassificationRequest`, so cleaning and
 splitting the text happen once, not in every handler.
+
+sklearn is imported inside the methods that use it, not at the top: it takes
+a few seconds to import, and only classifying a statement needs it. Signing
+in and showing the dashboard never do.
 """
 
 from __future__ import annotations
@@ -19,11 +23,9 @@ from __future__ import annotations
 import re
 from abc import ABC, abstractmethod
 from difflib import SequenceMatcher
-from typing import Any, Optional
+from typing import TYPE_CHECKING, Any, Optional
 
 import numpy as np
-from sklearn.feature_extraction.text import TfidfVectorizer
-from sklearn.metrics.pairwise import cosine_similarity
 
 from .ml_model import LearnedCategoryModel
 from .models import (
@@ -34,6 +36,9 @@ from .models import (
 )
 from .rules import LEARNED_COMMUNITY, RuleSet
 from .text_utils import DEFAULT_NORMALIZER, TextNormalizer
+
+if TYPE_CHECKING:
+    from sklearn.feature_extraction.text import TfidfVectorizer
 
 LEARNED_CONFIDENCE = 1.0
 MERCHANT_CONFIDENCE = 1.0
@@ -99,7 +104,11 @@ class RuleMatcher:
 
 
 class FuzzyRuleIndex:
-    """Char-ngram TF-IDF over every keyword/alias, verified word by word."""
+    """Char-ngram TF-IDF over every keyword/alias, verified word by word.
+
+    The TF-IDF index is built on the first prediction after the rules
+    changed, not on every change.
+    """
 
     SHORTLIST_MIN_COSINE = 0.35
 
@@ -109,6 +118,7 @@ class FuzzyRuleIndex:
         self._vectors: Any = None
         self._categories: list[str] = []
         self._corpus: list[str] = []
+        self._stale = False  # corpus changed since the index was built
 
     def on_rules_changed(self, rules: RuleSet) -> None:
         corpus: list[str] = []
@@ -119,15 +129,22 @@ class FuzzyRuleIndex:
         for category, _name, alias in rules.iter_merchant_rules():
             corpus.append(alias)
             categories.append(category)
-
         self._corpus, self._categories = corpus, categories
-        if not corpus:
+        self._stale = True
+
+    def _ensure_built(self) -> None:
+        if not self._stale:
+            return
+        self._stale = False
+        if not self._corpus:
             self._vectorizer = self._vectors = None
             return
+        from sklearn.feature_extraction.text import TfidfVectorizer
+
         self._vectorizer = TfidfVectorizer(
             analyzer="char_wb", ngram_range=(2, 4), lowercase=False, min_df=1
         )
-        self._vectors = self._vectorizer.fit_transform(corpus)
+        self._vectors = self._vectorizer.fit_transform(self._corpus)
 
     def predict(
         self,
@@ -145,6 +162,7 @@ class FuzzyRuleIndex:
            "starbuks"~"starbucks", rejects "go service"~"service fee".
         Returns (category, score) where score is the weakest word-pair ratio.
         """
+        self._ensure_built()
         if self._vectorizer is None:
             return OTHER_CATEGORY, 0.0
         windows = [
@@ -154,6 +172,8 @@ class FuzzyRuleIndex:
         ]
         if not windows:
             return OTHER_CATEGORY, 0.0
+
+        from sklearn.metrics.pairwise import cosine_similarity
 
         sims = cosine_similarity(self._vectorizer.transform(windows), self._vectors)
         if exclude:

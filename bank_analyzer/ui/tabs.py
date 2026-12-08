@@ -291,7 +291,9 @@ class TransactionExplorerTab(DashboardTab):
             strategy = ExportStrategyFactory.create(export_format)
             st.download_button(
                 label=self.tr.t("explorer.download", format=export_format),
-                data=strategy.export(display_df),
+                # A function: the file is built only when the button is clicked,
+                # not on every rerun (Excel export of a long table is slow).
+                data=lambda: strategy.export(display_df),
                 file_name=(
                     f"{self.tr.t('explorer.export_file_name')}_{currency}{strategy.file_extension}"
                 ),
@@ -561,4 +563,3 @@ class AlertsTab(DashboardTab):
         for col, (kind, count) in zip(cols, counts.items()):
             col.metric(self.tr.t(f"alerts.kinds.{kind}"), count)
         self.table(alerts_table(self.tr, alerts))
-
