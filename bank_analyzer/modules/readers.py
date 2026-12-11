@@ -111,12 +111,17 @@ def _magic(path: Path, n: int) -> bytes:
 
 
 def is_excel_file(path: Path) -> bool:
-    return path.suffix.lower() in EXCEL_EXTENSIONS or _magic(path, 4) in (ZIP_MAGIC, OLE_MAGIC)
+    head = _magic(path, 4)
+    if head:
+        return head in (ZIP_MAGIC, OLE_MAGIC)
+    return path.suffix.lower() in EXCEL_EXTENSIONS
 
 
 def is_pdf_file(path: Path) -> bool:
-    return path.suffix.lower() == ".pdf" or _magic(path, 5) == PDF_MAGIC
-
+    head = _magic(path, 1024)
+    if head:
+        return PDF_MAGIC in head
+    return path.suffix.lower() == '.pdf'
 
 def excel_engine(path: Path) -> str:
     return "xlrd" if _magic(path, 4) == OLE_MAGIC else "openpyxl"
