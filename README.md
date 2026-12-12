@@ -20,14 +20,14 @@ The project follows SOLID principles and implements these design patterns:
 | **Strategy**                        | `StatementReader`, `PdfLayoutStrategy`, `ExportStrategy`, `AnomalyDetector`, `RecurringDetector`, `AlertRule`, `NotificationChannel`                                                           | Interchangeable algorithms for file formats (PDF / Excel / CSV), PDF layouts (borderless / table), exports (CSV / Excel) and anomaly detection (Z-score)                       |
 | **Factory**                         | `StatementReaderFactory`, `ExportStrategyFactory`                                                                                                                                              | Picks the right reader for a file and the right exporter for a UI choice                                                                                                       |
 | **Registry (decorator)**            | `@ExportStrategyFactory.register("CSV")`                                                                                                                                                       | A new export format is one new class; the factory is never edited (Open/Closed)                                                                                                |
-| **Chain of Responsibility**         | `ClassificationHandler` (`classification_handlers.py`)                                                                                                                                         | Override keywords (yours, then community) → primary description → merchant → keyword → individual entrepreneur → ML model → fuzzy match → `Other` |
+| **Chain of Responsibility**         | `ClassificationHandler` (`classification_handlers.py`)                                                                                                                                         | Override keywords (yours, then community) → primary description → merchant → keyword → individual entrepreneur → ML model → fuzzy match → `Other`                       |
 | **Builder**                         | `ClassificationChainBuilder`                                                                                                                                                                   | Assembles the chain in one readable place; optional steps (the ML model) are skipped with `None`                                                                               |
 | **Observer**                        | `RuleSet.subscribe` → `RuleMatcher`, `FuzzyRuleIndex`, `LearnedCategoryModel` (`rules.py`)                                                                                                    | When an override adds a rule, every index and the ML model rebuild automatically                                                                                               |
 | **Repository**                      | `JsonRuleRepository` / `InMemoryRuleRepository`, `TrainingExampleStore`, `LocaleRepository`, `RateStore` (`currency.py`); MySQL versions in `mysql_repositories.py`, `users.py`, `remember.py` | Storage is hidden behind `load` / `save`. The same classifier works with JSON / CSV files or with MySQL, and evaluation runs on an in-memory copy that never touches your data |
 | **Factory Method**                  | `BankAnalyzerFacade.for_user(user_id)`                                                                                                                                                         | Builds a facade whose rules, ML examples, history and recurring payments all belong to one user. The UI doesn't need to know how it's assembled                                |
 | **Parameter Object**                | `ClassificationRequest` (`models.py`)                                                                                                                                                          | Raw text, cleaned text, bank description and excluded categories travel together; text is cleaned once per row                                                                 |
 | **Value Object**                    | `ClassificationResult`, `KPIMetrics`, `ParsedAmounts`, `Prediction`, `User`, `RecurringPayment`, `Period` (frozen dataclasses)                                                                 | Immutable results. `User` has no password hash on purpose, since it lives in the Streamlit session                                                                             |
-| **Dependency Injection / Protocol** | `StatementLoaderProtocol`, `ClassifierProtocol`, `SelfTrainingClassifier`, `Translator`, `RateSource`, `DailyRateSource`                                                                                          | High-level code depends on interfaces, so the loader, classifier, model, language and exchange rate sources (CBA, currencyapi) can be swapped or mocked in tests                                   |
+| **Dependency Injection / Protocol** | `StatementLoaderProtocol`, `ClassifierProtocol`, `SelfTrainingClassifier`, `Translator`, `RateSource`, `DailyRateSource`                                                                       | High-level code depends on interfaces, so the loader, classifier, model, language and exchange rate sources (CBA, currencyapi) can be swapped or mocked in tests               |
 
 How SOLID shows up:
 
@@ -104,6 +104,7 @@ UML class diagrams are in `UML/Mmd_Files/` (Mermaid source) and `UML/Png_Files/`
 │   ├── migrate_currency.py              # One-time update for databases made before currency support
 │   ├── promote_rules.py                 # Copies community rules into config/category_rules.json
 │   └── evaluate_classifier.py           # Accuracy evaluation + threshold tuning
+│   └── evaluate_ml.py				 # ML model accuracy
 ├── requirements.txt
 ├── README.md
 ├── test_*.csv                           # Generated CSV statements
@@ -201,16 +202,16 @@ Passwords are hashed with bcrypt and never stored as text. Signing in with a wro
 Everything a user does is stored under their id:
 
 
-| Table                | What's in it                                                                                          |
-| ---------------------- | ------------------------------------------------------------------------------------------------------- |
-| `users`              | Email, name, password hash, account language                                                          |
-| `transactions`       | Every uploaded transaction with its category, the amount in AMD, and the original amount and currency |
+| Table                | What's in it                                                                                                                                                                        |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `users`              | Email, name, password hash, account language                                                                                                                                        |
+| `transactions`       | Every uploaded transaction with its category, the amount in AMD, and the original amount and currency                                                                               |
 | `user_rules`         | Keywords from your manual overrides. When enough users agree on one, it becomes a community rule for everyone (see [Overrides and community rules](#overrides-and-community-rules)) |
-| `training_examples`  | What the ML model has learned for you                                                                 |
-| `recurring_payments` | Detected regular payments, including the ones you hid                                                 |
-| `auth_tokens`        | "Keep me signed in" tokens                                                                            |
-| `budgets`            | Monthly limits per category                                                                           |
-| `notifications_log`  | Reminders and warnings already emailed, so none is sent twice                                         |
+| `training_examples`  | What the ML model has learned for you                                                                                                                                               |
+| `recurring_payments` | Detected regular payments, including the ones you hid                                                                                                                               |
+| `auth_tokens`        | "Keep me signed in" tokens                                                                                                                                                          |
+| `budgets`            | Monthly limits per category                                                                                                                                                         |
+| `notifications_log`  | Reminders and warnings already emailed, so none is sent twice                                                                                                                       |
 
 So one person's corrections never change how another person's transactions are categorized.
 
@@ -371,13 +372,13 @@ The computer has to be on at that time. MySQL has to be running too, since the s
 Everything on screen comes from `locales/<code>.json`: labels, messages, table headers, category names, transaction types (Մուտք / Ելք), method names, bank names and the currency word. The data itself always stays in English (category keys, `income` / `expense`), so analytics, budgets and the ML model never depend on the language.
 
 
-| Task                   | How                                                                                                                                                                                |
-| ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Task                   | How                                                                                                                                                                                                                                          |
+| ------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Add a language         | Copy `locales/en.json` to `locales/<code>.json` (e.g. `ru.json`), set `"meta"` (`"flag": "🇷🇺"` for the sidebar switch, `"label": "Русский"` for the account language list), translate the values. It appears in both automatically. |
-| Edit text              | Change the value in that language's file. No code changes are needed.                                                                                                              |
-| Remove a language      | Delete its file.                                                                                                                                                                   |
-| Find untranslated text | `python -m modules.i18n` lists missing and unknown keys per language                                                                                                               |
-| Default language       | `DEFAULT_LANGUAGE` in `modules/i18n.py` (Armenian). Used on the login page until someone signs in                                                                             |
+| Edit text              | Change the value in that language's file. No code changes are needed.                                                                                                                                                                        |
+| Remove a language      | Delete its file.                                                                                                                                                                                                                             |
+| Find untranslated text | `python -m modules.i18n` lists missing and unknown keys per language                                                                                                                                                                         |
+| Default language       | `DEFAULT_LANGUAGE` in `modules/i18n.py` (Armenian). Used on the login page until someone signs in                                                                                                                                            |
 
 Anything missing in a language falls back to English, then to the key itself, so a half-finished translation never crashes the app. Text placeholders such as `{count}` or `{currency}` must be kept as they are.
 
@@ -503,7 +504,7 @@ The tuned thresholds keep accuracy the same but cut wrong guesses about five-fol
 | Column                | Type     | Description                                                                                                                                               |
 | ----------------------- | ---------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `date`                | datetime | Transaction date                                                                                                                                          |
-| `description`         | str      | Bank text; merchant/payee appended after `|` when the bank stores it in a separate column                                                                 |
+| `description`         | str      | Bank text; merchant/payee appended after `                                                                                                                |
 | `cleaned_description` | str      | Same text after `TextNormalizer.clean` (lower-case; dates, times, card numbers, IDs and punctuation removed). Manual-override keywords are saved from it. |
 | `amount`              | float    | Absolute value in AMD. Statements in other currencies are converted when loaded                                                                           |
 | `original_amount`     | float    | Absolute value as written in the statement                                                                                                                |
@@ -512,7 +513,7 @@ The tuned thresholds keep accuracy the same but cut wrong guesses about five-fol
 | `transaction_id`      | str      | Row identifier: the row number in a freshly loaded file, the database id for saved history                                                                |
 | `category`            | str      | Assigned category key (English; shown translated in the UI)                                                                                               |
 | `confidence`          | float    | Classification confidence (0–1)                                                                                                                          |
-| `method`              | str      | `User rule`, `Community rule`, `Merchant rule`, `Keyword rule`, `Name heuristic`, `ML model`, `Vector`, `manual`, or `None`                           |
+| `method`              | str      | `User rule`, `Community rule`, `Merchant rule`, `Keyword rule`, `Name heuristic`, `ML model`, `Vector`, `manual`, or `None`                               |
 | `fingerprint`         | str      | SHA-256 used to skip duplicates (only on rows loaded from the database)                                                                                   |
 
 ## Extending category rules

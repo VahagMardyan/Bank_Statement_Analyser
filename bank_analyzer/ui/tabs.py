@@ -162,18 +162,21 @@ class VisualAnalyticsTab(DashboardTab):
         if trends.empty:
             st.info(self.tr.t("visual.no_trend_data"))
             return
+        trends = trends.assign(
+            period = pd.to_datetime(trends['period']).dt.strftime("%Y-%m")
+        )
         fig = px.bar(
             trends,
-            x="period",
-            y="total_spend",
-            title=self.tr.t("visual.trend_title"),
-            labels={
-                "total_spend": self.tr.t("visual.axis_spend"),
-                "period": self.tr.t("visual.axis_month"),
-            },
+            x = 'period',
+            y = 'total_spend',
+            title = self.tr.t('visual.trend_title'),
+            labels = {
+                'total_spend': self.tr.t('visual.axis_spend'),
+                'period': self.tr.t('visual.axis_month'),
+            }
         )
-        st.plotly_chart(fig, width="stretch")
-
+        fig.update_xaxes(type='category')
+        st.plotly_chart(fig, width='stretch')
 
 class TransactionExplorerTab(DashboardTab):
     title_key = "explorer"
@@ -546,8 +549,6 @@ class AdvisorTab(DashboardTab):
         )
         c3.metric(self.tr.t("advisor.expected"), f"{money(fc.total)} {currency}")
         st.caption(self.tr.t("advisor.forecast_help"))
-
-
 
 class AlertsTab(DashboardTab):
     title_key = "alerts"
