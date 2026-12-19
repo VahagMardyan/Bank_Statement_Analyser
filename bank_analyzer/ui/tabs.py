@@ -9,7 +9,7 @@ import pandas as pd
 import plotly.express as px
 import streamlit as st
 
-from modules.advisor import Advice, MonthForecast
+from modules.advisor import MIN_HISTORY_MONTHS, Advice, AdviceKind, MonthForecast
 from modules.alerts import Alert, AlertKind, alerts_frame
 from modules.constants import DEFAULT_BUDGETS
 from modules.currency import (
@@ -49,8 +49,16 @@ def rates_text(tr: Translator, info: ConversionInfo) -> str:
 
 
 def advice_message(tr: Translator, a: Advice) -> str:
+    key = a.kind.value
+    multiple = a.projected / a.reference if a.reference else 0
+    if a.kind == AdviceKind.ABOVE_USUAL:
+        if a.reference < 1_000:
+            key = "above_usual_amount"
+        elif multiple >= 5:
+            key = "above_usual_multiple"
     return tr.t(
-        f"advisor.{a.kind.value}",
+        f"advisor.{key}",
+        multiple=f"{multiple:.1f}",
         category=tr.category(a.category),
         spent=money(a.spent),
         projected=money(a.projected),
@@ -530,7 +538,9 @@ class AdvisorTab(DashboardTab):
         if forecast.days_passed < 7:
             st.caption(self.tr.t("advisor.early", day=forecast.days_passed))
         advice = self.analyzer.spending_advice(df)
-        if not advice:
+        if forecast.history_months < MIN_HISTORY_MONTHS:
+            st.info(self.tr.t("advisor.short_history"))
+        elif not advice:
             st.success(self.tr.t("advisor.all_good"))
         for item in advice:
             self.STYLE[item.kind.value](advice_message(self.tr, item))

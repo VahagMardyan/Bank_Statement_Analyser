@@ -20,6 +20,7 @@ from .models import TransactionType
 
 # Money moved, not spent: advice about them would only be noise.
 NOT_SPENDING = frozenset({"Transfer", "ATM"})
+MIN_HISTORY_MONTHS = 2
 
 
 class AdviceKind(str, Enum):
@@ -52,6 +53,7 @@ class MonthForecast:
     variable_projection: float  # non-recurring spending expected in the remaining days
     upcoming_recurring: float   # recurring payments still due this month
     upcoming_count: int
+    history_months: int = 0
 
     @property
     def total(self) -> float:
@@ -66,7 +68,7 @@ class MonthStatus:
     days_in_month: int
     spent_by_category: dict[str, float]
     fixed_by_category: dict[str, float]   # recurring payments and one-offs: counted once
-    usual_by_category: dict[str, float]   # average of the earlier months that have data
+    usual_by_category: dict[str, float]   # mean of months with spending in this category
     history_months: int
 
     @property
@@ -128,12 +130,18 @@ class SpendingAdvisor:
         fixed_rows = current[self._counted_once(current, spending, recurring_names)]
         fixed = fixed_rows.groupby("category")["amount"].sum().round(2).to_dict()
 
-        earlier = sorted({m for m in months.unique() if m < month}, reverse=True)
-        earlier = earlier[: self.history_months]
+        # Transaction dates are the only coverage information available.
+        # Skip a partial first month and never fill gaps with older months.
+        first = df["date"].min()
+        start = max(month - self.history_months, first.to_period("M") + int(first.day > 1))
+        past = spending[months.between(start, month, inclusive="left")]
+        past_months = past["date"].dt.to_period("M")
+        history_months = past_months.nunique()
         usual: dict[str, float] = {}
-        if earlier:
-            past = spending[months.isin(earlier)]
-            usual = (past.groupby("category")["amount"].sum() / len(earlier)).round(2).to_dict()
+        if history_months >= MIN_HISTORY_MONTHS:
+            monthly = past.groupby(["category", past_months], observed=True)["amount"].sum()
+            stats = monthly.groupby(level=0).agg(["count", "mean"])
+            usual = stats.loc[stats["count"] >= MIN_HISTORY_MONTHS, "mean"].round(2).to_dict()
 
         return MonthStatus(
             month=month,
@@ -143,7 +151,7 @@ class SpendingAdvisor:
             spent_by_category=spent,
             fixed_by_category=fixed,
             usual_by_category=usual,
-            history_months=len(earlier),
+            history_months=history_months,
         )
 
     # advice
@@ -211,12 +219,12 @@ class SpendingAdvisor:
         status = self.status(df, names)
         if status is None:
             return None
-        spending = self._spending(df)
-        current = spending[spending["date"].dt.to_period("M") == status.month]
-        everyday = current[~self._counted_once(current, spending, names)]
-        days_left = status.days_in_month - status.days_passed
-        per_day = everyday["amount"].sum() / status.days_passed if status.days_passed else 0.0
-        variable = round(per_day * days_left, 2) if status.days_passed >= self.min_days_for_pace else 0.0
+        # Use the same category projections as the advice cards.
+        spent = sum(status.spent_by_category.values())
+        variable = 0.0
+        if status.days_passed >= self.min_days_for_pace:
+            projected = sum(status.projected(cat) for cat in status.spent_by_category)
+            variable = round(projected - spent, 2)
 
         upcoming_total, upcoming_count = 0.0, 0
         if not recurring.empty:
@@ -232,10 +240,11 @@ class SpendingAdvisor:
             as_of=status.as_of,
             days_passed=status.days_passed,
             days_in_month=status.days_in_month,
-            spent=round(float(current["amount"].sum()), 2),
+            spent=round(spent, 2),
             variable_projection=variable,
             upcoming_recurring=round(upcoming_total, 2),
             upcoming_count=upcoming_count,
+            history_months=status.history_months,
         )
 
     def _counted_once(
@@ -243,7 +252,12 @@ class SpendingAdvisor:
     ) -> pd.Series:
         """Rows that must not be extended at the daily pace."""
         threshold = max(self.min_one_off, float(spending["amount"].quantile(self.one_off_percentile)))
-        return rows["cleaned_description"].isin(set(recurring_names)) | (rows["amount"] >= threshold)
+        fixed = rows["cleaned_description"].isin(set(recurring_names)) | (rows["amount"] >= threshold)
+        # Multiple purchases on one day do not establish a daily spending rate.
+        # A scheduled bill or large one-off cannot supply the second day.
+        dates = rows["date"].dt.normalize().where(~fixed)
+        active_days = dates.groupby(rows["category"], observed=True).transform("nunique")
+        return fixed | (active_days < 2)
 
     @staticmethod
     def _spending(df: Optional[pd.DataFrame]) -> pd.DataFrame:

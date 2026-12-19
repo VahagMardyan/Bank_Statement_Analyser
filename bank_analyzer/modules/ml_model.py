@@ -26,7 +26,8 @@ import logging
 from dataclasses import dataclass
 from enum import Enum
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Iterable, Optional
+from threading import RLock
+from typing import TYPE_CHECKING, Iterable, Optional
 
 import numpy as np
 import pandas as pd
@@ -34,8 +35,7 @@ import pandas as pd
 from .text_utils import DEFAULT_NORMALIZER, TextNormalizer
 
 if TYPE_CHECKING:
-    from sklearn.feature_extraction.text import TfidfVectorizer
-    from sklearn.linear_model import LogisticRegression
+    from sklearn.pipeline import Pipeline
 
     from .rules import RuleSet
 
@@ -123,9 +123,8 @@ class LearnedCategoryModel:
         self.min_probability = min_probability
         self.min_margin = min_margin
 
-        self._char_vec: Optional[TfidfVectorizer] = None
-        self._word_vec: Optional[TfidfVectorizer] = None
-        self._clf: Optional[LogisticRegression] = None
+        self._fit_lock = RLock()
+        self._pipeline: Optional[Pipeline] = None
         self._seed_rows: list[dict[str, str]] = []
         self._user_rows: Optional[pd.DataFrame] = None  # read from the store on first use
         self._stale = True  # training data changed since the last fit
@@ -143,22 +142,24 @@ class LearnedCategoryModel:
 
     @user_rows.setter
     def user_rows(self, rows: pd.DataFrame) -> None:
-        self._user_rows = rows
-        self._stale = True
+        with self._fit_lock:
+            self._user_rows = rows
+            self._stale = True
 
     # RuleSet observer
     def on_rules_changed(self, rules: "RuleSet") -> None:
         """Rules changed -> refresh the seed rows; retrain before the next prediction."""
         self.set_seed_from_rules(rules)
-        self._stale = True
 
     def set_seed_from_rules(self, rules: "RuleSet") -> None:
         seed = TrainingSource.SEED.value
-        self._seed_rows = [
+        rows = [
             {"text": text, "category": category, "source": seed}
             for category, text in rules.iter_rule_texts()
         ]
-        self._stale = True
+        with self._fit_lock:
+            self._seed_rows = rows
+            self._stale = True
 
     # data
     def add_examples(
@@ -209,73 +210,73 @@ class LearnedCategoryModel:
         return frame[frame["text"].str.len() > 0].reset_index(drop=True)
 
     # model
-    def _features(self, texts: list[str], fit: bool = False) -> Any:
-        if self._char_vec is None or self._word_vec is None:
-            raise RuntimeError("Model is not fitted.")
-        from scipy.sparse import hstack
-
-        if fit:
-            parts = [self._char_vec.fit_transform(texts), self._word_vec.fit_transform(texts)]
-        else:
-            parts = [self._char_vec.transform(texts), self._word_vec.transform(texts)]
-        return hstack(parts).tocsr()
-
-    def _ensure_fitted(self) -> None:
-        """Fit now if the rules or training rows changed since the last fit."""
-        if self._stale:
-            self.fit()
+    def _fitted_pipeline(self) -> Optional[Pipeline]:
+        """Keep one fitted vocabulary and classifier for the whole prediction."""
+        with self._fit_lock:
+            if self._stale:
+                self.fit()
+            return self._pipeline
 
     def fit(self, frame: Optional[pd.DataFrame] = None) -> "LearnedCategoryModel":
-        frame = self.training_frame() if frame is None else frame
-        self._stale = False
+        with self._fit_lock:
+            frame = self.training_frame() if frame is None else frame
+            # Publish only after training succeeds. In-flight predictions retain
+            # their original pipeline, even when the vocabulary changes.
+            self._pipeline = self._train(frame)
+            self._stale = False
+        return self
+
+    @staticmethod
+    def _train(frame: pd.DataFrame) -> Optional[Pipeline]:
         if frame.empty or frame["category"].nunique() < 2:
-            self._clf = None
-            return self
+            return None
 
         from sklearn.feature_extraction.text import TfidfVectorizer
         from sklearn.linear_model import LogisticRegression
+        from sklearn.pipeline import FeatureUnion, Pipeline
 
         # char_wb n-grams: robust to typos and transliteration (starbuks ~ starbucks)
-        self._char_vec = TfidfVectorizer(
+        char_vec = TfidfVectorizer(
             analyzer="char_wb", ngram_range=(2, 5), sublinear_tf=True, min_df=1
         )
         # word uni/bi-grams: picks up context words from real statements
-        self._word_vec = TfidfVectorizer(
+        word_vec = TfidfVectorizer(
             analyzer="word", ngram_range=(1, 2), sublinear_tf=True,
             token_pattern=r"(?u)\b\w+\b", min_df=1,
         )
-        X = self._features(frame["text"].tolist(), fit=True)
+        features = FeatureUnion([("char", char_vec), ("word", word_vec)])
         weights = frame["source"].map(SOURCE_WEIGHTS).fillna(1.0).to_numpy()
 
-        self._clf = LogisticRegression(
+        classifier = LogisticRegression(
             C=8.0, class_weight="balanced", max_iter=300, tol=1e-3
         )
-        self._clf.fit(X, frame["category"].to_numpy(), sample_weight=weights)
-        return self
+        pipeline = Pipeline([("features", features), ("classifier", classifier)])
+        return pipeline.fit(
+            frame["text"].tolist(), frame["category"].to_numpy(),
+            classifier__sample_weight=weights,
+        )
 
     @property
     def classes(self) -> list[str]:
-        self._ensure_fitted()
-        return list(self._clf.classes_) if self._clf is not None else []
+        pipeline = self._fitted_pipeline()
+        return list(pipeline.classes_) if pipeline is not None else []
 
     def predict_proba(self, texts: list[str]) -> np.ndarray:
-        self._ensure_fitted()
-        if self._clf is None:
+        pipeline = self._fitted_pipeline()
+        if pipeline is None:
             raise RuntimeError("Model is not fitted.")
-        return self._clf.predict_proba(
-            self._features([self._normalizer.ml_text(t) for t in texts])
-        )
+        return pipeline.predict_proba([self._normalizer.ml_text(t) for t in texts])
 
     def predict(self, text: str, exclude: frozenset[str] = frozenset()) -> Optional[Prediction]:
         """Return the best class, or None if the model is not confident enough."""
-        self._ensure_fitted()
-        if self._clf is None:
+        pipeline = self._fitted_pipeline()
+        if pipeline is None:
             return None
         cleaned = self._normalizer.ml_text(text)
         if not cleaned:
             return None
-        probs = self._clf.predict_proba(self._features([cleaned]))[0]
-        classes = self._clf.classes_
+        probs = pipeline.predict_proba([cleaned])[0]
+        classes = pipeline.classes_
         order = [i for i in np.argsort(probs)[::-1] if classes[i] not in exclude]
         if not order:
             return None

@@ -188,13 +188,16 @@
     "spent": "Spent so far",
     "upcoming": "Recurring payments still due ({count})",
     "expected": "Expected by the end of the month",
-    "forecast_help": "Everyday spending is extended at its current daily pace. Recurring payments are counted once, on their due date. Transfers and cash withdrawals aren't counted as spending.",
+    "forecast_help": "From day 7, the forecast uses the daily pace only for categories with everyday spending on at least two different days this month. Large one-off purchases count once. Recurring payments follow their due dates. Transfers and cash withdrawals are excluded.",
     "header_advice": "Advice",
     "early": "It's only day {day} of the month, so advice is based on what's already spent, without a projection.",
     "over_budget": "**{category}**: already {excess} {currency} over the {reference} {currency} budget. At this pace the month will end at about {projected} {currency}.",
     "budget_pace": "**{category}**: {spent} {currency} spent so far. At this pace it will reach about {projected} {currency}, which is {excess} {currency} over the {reference} {currency} budget.",
     "above_usual": "**{category}**: heading for about {projected} {currency} this month, {pct}% more than your usual {reference} {currency}.",
-    "all_good": "Nothing to worry about this month: every category is within its budget and close to your usual spending."
+    "above_usual_amount": "**{category}** spending is projected to reach {projected} {currency} this month, {excess} {currency} above your monthly average of {reference} {currency}.",
+    "above_usual_multiple": "**{category}** spending is projected to reach {projected} {currency} this month, about {multiple} times your monthly average of {reference} {currency}.",
+    "short_history": "Comparisons require spending in the category in at least two of the last three completed months. Budget checks still work with less history.",
+    "all_good": "There are currently no budget or unusual spending alerts."
   },
   "alerts": {
     "intro": "Payments from the last 90 days that are worth a second look. These are hints, not proof of fraud. If you don't recognise a payment, contact your bank.",
