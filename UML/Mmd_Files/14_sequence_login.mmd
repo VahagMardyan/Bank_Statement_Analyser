@@ -1,0 +1,27 @@
+---
+title: 14 Sign in (sequence)
+---
+sequenceDiagram
+  autonumber
+  actor U as User
+  participant P as AuthPage
+  participant RM as RememberMeService
+  participant A as AuthService
+  participant DB as MySQL
+
+  U->>P: opens the app
+  P->>RM: resolve(cookie)
+  alt cookie is valid
+    RM-->>P: user_id
+    Note over P: signed in automatically
+  else no cookie
+    U->>P: email + password
+    P->>A: login(email, password)
+    A->>DB: find user
+    A-->>P: User or error
+    opt remember me
+      P->>RM: issue(user_id)
+      RM->>DB: store token
+    end
+  end
+  P-->>U: DashboardApp opens

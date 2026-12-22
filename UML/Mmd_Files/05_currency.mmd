@@ -1,0 +1,36 @@
+---
+title: 05 Currency conversion to AMD
+---
+classDiagram
+direction LR
+class CurrencyConverter {
+  +convert(df) DataFrame
+}
+class ExchangeRateService {
+  +current() rates
+}
+class RateStore {
+  <<exchange_rates.json>>
+  +load()
+  +save()
+}
+class RateSource {
+  <<interface>>
+  +latest() RateSnapshot
+}
+class CurrencyApiClient {
+  <<from the internet>>
+}
+class RateSnapshot {
+  +day: date
+  +rates: dict
+  +to_amd(amount, currency)
+}
+
+CurrencyConverter --> ExchangeRateService
+ExchangeRateService --> RateStore : cached rates
+ExchangeRateService --> RateSource : if outdated
+RateSource <|.. CurrencyApiClient
+ExchangeRateService ..> RateSnapshot
+
+note for ExchangeRateService "Checks the local file first.<br>Calls the API only<br>when the rates are outdated"

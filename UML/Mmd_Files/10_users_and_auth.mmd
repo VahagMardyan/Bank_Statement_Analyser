@@ -1,0 +1,42 @@
+---
+title: 10 Users and authentication
+---
+classDiagram
+direction LR
+class AuthService {
+  +register(email, password)
+  +login(email, password) User
+  +change_password(...)
+  +delete_account(...)
+}
+class PasswordHasher {
+  +hash(password)
+  +verify(password, hash)
+}
+class UserRepository {
+  <<abstract>>
+}
+class MySqlUserRepository
+class User {
+  +id
+  +email
+  +display_name
+  +language
+}
+class RememberMeService {
+  +issue(user_id) cookie
+  +resolve(cookie) user_id
+}
+class TokenRepository {
+  <<abstract>>
+}
+class MySqlTokenRepository
+
+AuthService --> UserRepository
+AuthService --> PasswordHasher
+AuthService ..> User
+UserRepository <|-- MySqlUserRepository
+RememberMeService --> TokenRepository
+TokenRepository <|-- MySqlTokenRepository
+
+note for RememberMeService "Remember me cookie"

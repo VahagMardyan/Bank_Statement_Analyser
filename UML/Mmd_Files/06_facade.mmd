@@ -1,0 +1,34 @@
+---
+title: 06 BankAnalyzerFacade (Facade)
+---
+classDiagram
+direction TB
+class BankAnalyzerFacade {
+  +for_user(user_id)$
+  +load_and_classify(file)
+  +save_transactions(df)
+  +override_category(...)
+  +compute_kpis(df)
+  +spending_advice(df)
+  +suspicious_activity(df)
+  +recurring_payments(df)
+}
+class BankStatementLoader
+class CurrencyConverter
+class TransactionClassifier
+class AnalyticsService
+class SpendingAdvisor
+class SuspiciousActivityDetector
+class RecurringDetector
+class Repositories["Repositories (MySQL)"]
+
+BankAnalyzerFacade --> BankStatementLoader
+BankAnalyzerFacade --> CurrencyConverter
+BankAnalyzerFacade --> TransactionClassifier
+BankAnalyzerFacade --> AnalyticsService
+BankAnalyzerFacade --> SpendingAdvisor
+BankAnalyzerFacade --> SuspiciousActivityDetector
+BankAnalyzerFacade --> RecurringDetector
+BankAnalyzerFacade --> Repositories
+
+note for BankAnalyzerFacade "The UI talks only to the facade.<br>Internal classes are hidden from the UI"

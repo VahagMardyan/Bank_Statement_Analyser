@@ -1,0 +1,30 @@
+---
+title: 12 User interface (Streamlit)
+---
+classDiagram
+direction LR
+class DashboardApp {
+  +run()
+}
+class AccountPanel["AccountPanel<br/>account settings"]
+class Translator["Translator<br/>hy / en"]
+class DashboardTab {
+  <<abstract>>
+  +render(df)*
+}
+class VisualAnalyticsTab["VisualAnalyticsTab<br/>charts"]
+class TransactionExplorerTab["TransactionExplorerTab<br/>transactions, export"]
+class BudgetAnomaliesTab["BudgetAnomaliesTab<br/>budgets, anomalies"]
+class RecurringTab["RecurringTab<br/>recurring payments"]
+class AdvisorTab["AdvisorTab<br/>advice"]
+class AlertsTab["AlertsTab<br/>alerts"]
+
+AccountPanel <-- DashboardApp
+Translator <-- DashboardApp
+DashboardApp *-- DashboardTab : 6 tab
+DashboardTab <|-- VisualAnalyticsTab
+DashboardTab <|-- TransactionExplorerTab
+DashboardTab <|-- BudgetAnomaliesTab
+DashboardTab <|-- RecurringTab
+DashboardTab <|-- AdvisorTab
+DashboardTab <|-- AlertsTab

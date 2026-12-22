@@ -1,0 +1,33 @@
+---
+title: 03 Transaction classification (Chain of Responsibility)
+---
+classDiagram
+direction TB
+class TransactionClassifier {
+  +classify(df) DataFrame
+  +manual_override(...)
+}
+class ClassificationHandler {
+  <<abstract>>
+  -next: ClassificationHandler
+  +handle(request) Result
+  +try_classify(request)*
+}
+class LearnedRuleHandler["1. LearnedRuleHandler"]
+class PrimaryDescriptionHandler["2. PrimaryDescriptionHandler"]
+class MerchantRuleHandler["3. MerchantRuleHandler"]
+class KeywordRuleHandler["4. KeywordRuleHandler"]
+class IndividualEntrepreneurHandler["5. IndividualEntrepreneurHandler"]
+class LearnedModelHandler["6. LearnedModelHandler (ML)"]
+class VectorSimilarityHandler["7. VectorSimilarityHandler"]
+
+TransactionClassifier --> ClassificationHandler : head of chain
+ClassificationHandler <|-- LearnedRuleHandler
+ClassificationHandler <|-- PrimaryDescriptionHandler
+ClassificationHandler <|-- MerchantRuleHandler
+ClassificationHandler <|-- KeywordRuleHandler
+ClassificationHandler <|-- IndividualEntrepreneurHandler
+ClassificationHandler <|-- LearnedModelHandler
+ClassificationHandler <|-- VectorSimilarityHandler
+
+note for ClassificationHandler "If a handler can't classify the transaction,<br>it passes it to the next one (1 → 7).<br>If none can → Other"

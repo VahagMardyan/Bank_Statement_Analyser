@@ -1,0 +1,41 @@
+---
+title: 04 Rules and ML model (Observer + Repository)
+---
+classDiagram
+direction LR
+class RuleSet {
+  +subscribe(observer)
+  +add_keyword(category, keyword)
+}
+class RuleSetObserver {
+  <<interface>>
+  +on_rules_changed(rules)
+}
+class RuleMatcher {
+  <<exact match>>
+}
+class FuzzyRuleIndex {
+  <<similar text, TF-IDF>>
+}
+class LearnedCategoryModel {
+  <<ML model>>
+  +fit()
+  +predict(text)
+}
+class RuleRepository {
+  <<abstract>>
+  +load() RuleSet
+  +save(rules)
+}
+class JsonRuleRepository
+class MySqlRuleRepository
+
+RuleRepository <|-- JsonRuleRepository
+RuleRepository <|-- MySqlRuleRepository
+RuleRepository --> RuleSet : loads
+RuleSet --> RuleSetObserver : notifies
+RuleSetObserver <|.. RuleMatcher
+RuleSetObserver <|.. FuzzyRuleIndex
+RuleSetObserver <|.. LearnedCategoryModel
+
+note for RuleSet "When a rule is added, all<br>observers update automatically"

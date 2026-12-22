@@ -1,0 +1,30 @@
+---
+title: 11 Email reminders (send_reminders.py)
+---
+classDiagram
+direction LR
+class ReminderService {
+  +run()
+  +build_digest(recipient)
+}
+class NotificationStore {
+  <<abstract>>
+  +recipients()
+  +already_sent()
+  +mark_sent()
+}
+class MySqlNotificationStore
+class NotificationChannel {
+  <<abstract>>
+  +send(to, subject, body)
+}
+class EmailChannel
+class ConsoleChannel["ConsoleChannel<br/>(for testing)"]
+class BankAnalyzerFacade
+
+ReminderService --> NotificationStore : whom to send to
+ReminderService --> NotificationChannel : how to send
+ReminderService --> BankAnalyzerFacade : what to send
+NotificationStore <|-- MySqlNotificationStore
+NotificationChannel <|-- EmailChannel
+NotificationChannel <|-- ConsoleChannel

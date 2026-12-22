@@ -1,0 +1,47 @@
+---
+title: 08 Analytics, recurring payments, export
+---
+classDiagram
+direction TB
+class RecurringDetector {
+  +detect(df) list~RecurringPayment~
+}
+class RecurringPayment {
+  +name
+  +expected_amount
+  +next_due
+}
+
+class AnalyticsService {
+  +compute_kpis(df) KPIMetrics
+  +category_summary(df)
+  +monthly_trends(df)
+  +detect_anomalies(df)
+}
+class AnomalyDetector {
+  <<abstract>>
+  +detect(expenses)
+}
+class ZScoreAnomalyDetector
+class KPIMetrics {
+  +total_income
+  +total_expenses
+  +net_savings
+}
+class ExportStrategyFactory {
+  +create(label) ExportStrategy
+}
+class ExportStrategy {
+  <<abstract>>
+  +export(df) bytes
+}
+class CsvExportStrategy
+class ExcelExportStrategy
+
+RecurringDetector ..> RecurringPayment : finds
+AnalyticsService --> AnomalyDetector
+AnomalyDetector <|-- ZScoreAnomalyDetector
+AnalyticsService ..> KPIMetrics : returns
+ExportStrategyFactory ..> ExportStrategy : creates
+ExportStrategy <|-- CsvExportStrategy
+ExportStrategy <|-- ExcelExportStrategy

@@ -1,0 +1,25 @@
+---
+title: 09 Spending advice and alerts
+---
+classDiagram
+direction TB
+class SpendingAdvisor {
+  +advise(df, budgets) list~Advice~
+  +forecast(df) MonthForecast
+}
+class SuspiciousActivityDetector {
+  +detect(df) list~Alert~
+}
+class AlertRule {
+  <<abstract>>
+  +check(expenses) list~Alert~
+}
+class DuplicateChargeRule["DuplicateChargeRule<br/>duplicate charge"]
+class NewMerchantLargeRule["NewMerchantLargeRule<br/>new merchant, large amount"]
+class PriceIncreaseRule["PriceIncreaseRule<br/>subscription price increase"]
+class NightPaymentRule["NightPaymentRule<br/>night-time payment"]
+SuspiciousActivityDetector --> AlertRule : runs all rules
+AlertRule <|-- DuplicateChargeRule
+AlertRule <|-- NewMerchantLargeRule
+AlertRule <|-- PriceIncreaseRule
+AlertRule <|-- NightPaymentRule

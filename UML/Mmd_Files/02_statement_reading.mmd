@@ -1,0 +1,47 @@
+---
+title: 02 Statement reading (Template Method + Factory + Strategy)
+---
+classDiagram
+direction TB
+class StatementLoaderTemplate {
+  <<abstract>>
+  +load(file) DataFrame
+  +read_raw()*
+  +standardize()*
+  +drop_invalid_rows()*
+}
+class BankStatementLoader {
+  +read_raw()
+  +standardize()
+  +drop_invalid_rows()
+}
+class StatementReaderFactory {
+  +create(path) StatementReader
+}
+class StatementReader {
+  <<abstract>>
+  +can_read(path) bool
+  +read(path) DataFrame
+}
+class PdfStatementReader
+class ExcelStatementReader
+class CsvStatementReader
+class PdfLayoutStrategy {
+  <<abstract>>
+  +extract(path) DataFrame
+}
+class BorderlessLayoutStrategy
+class TableLayoutStrategy
+
+StatementLoaderTemplate <|-- BankStatementLoader
+BankStatementLoader --> StatementReaderFactory : uses
+StatementReaderFactory --> StatementReader : picks by file type
+StatementReader <|-- PdfStatementReader
+StatementReader <|-- ExcelStatementReader
+StatementReader <|-- CsvStatementReader
+PdfStatementReader --> PdfLayoutStrategy : tries in order
+PdfLayoutStrategy <|-- BorderlessLayoutStrategy
+PdfLayoutStrategy <|-- TableLayoutStrategy
+
+note for StatementLoaderTemplate "load() always runs the same steps:<br>read → standardize → clean"
+note for StatementReaderFactory "PDF, Excel or CSV:<br>picks the right reader"

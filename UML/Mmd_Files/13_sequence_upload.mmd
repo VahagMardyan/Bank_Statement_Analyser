@@ -1,0 +1,27 @@
+---
+title: 13 Statement upload (sequence)
+---
+sequenceDiagram
+  autonumber
+  actor U as User
+  participant D as DashboardApp
+  participant F as Facade
+  participant L as Loader
+  participant C as Converter
+  participant K as Classifier
+  participant DB as MySQL
+
+  U->>D: uploads a file
+  D->>F: load_and_classify(file)
+  F->>L: load(file)
+  L-->>F: transactions table
+  F->>C: convert(df)
+  C-->>F: amounts in AMD
+  F->>K: classify(df)
+  K-->>F: category for each row
+  F->>K: learn_from_dataframe(df)
+  Note over K: the model learns from new examples
+  F-->>D: classified table
+  D->>F: save_transactions(df)
+  F->>DB: save + refresh recurring payments
+  D-->>U: shows the dashboard

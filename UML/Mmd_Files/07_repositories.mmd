@@ -1,0 +1,38 @@
+---
+title: 07 Data persistence (Repository)
+---
+classDiagram
+direction TB
+class TransactionRepository {
+  <<abstract>>
+  +save() +load() +clear()
+}
+class BudgetRepository {
+  <<abstract>>
+  +load() +save()
+}
+class RecurringRepository {
+  <<abstract>>
+  +sync() +load() +dismiss()
+}
+class RuleRepository {
+  <<abstract>>
+  +load() +save()
+}
+class TrainingStore {
+  <<abstract>>
+  +load() +save()
+}
+class MySqlTransactionRepository
+class MySqlBudgetRepository
+class MySqlRecurringRepository
+class MySqlRuleRepository
+class MySqlTrainingExampleStore
+
+TransactionRepository <|-- MySqlTransactionRepository
+BudgetRepository <|-- MySqlBudgetRepository
+RecurringRepository <|-- MySqlRecurringRepository
+RuleRepository <|-- MySqlRuleRepository
+TrainingStore <|-- MySqlTrainingExampleStore
+
+note for MySqlRuleRepository "Every MySql class stores<br>a user_id, so each user<br>sees only their own data"

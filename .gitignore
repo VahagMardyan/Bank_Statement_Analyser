@@ -57,4 +57,4 @@ _upload.*
 
 .devcontainer
 bank_analyzer/data/exchange_rates.*
-UML/
+# UML/

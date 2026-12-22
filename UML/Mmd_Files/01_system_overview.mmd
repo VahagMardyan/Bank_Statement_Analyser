@@ -1,0 +1,35 @@
+---
+title: 01 System overview
+---
+flowchart TB
+  U(["👤 User"])
+  subgraph L1["1. User interface (ui/)"]
+    direction LR
+    AP["AuthPage<br/><i>sign in / sign up</i>"]
+    DA["DashboardApp<br/><i>main page, 6 tabs</i>"]
+  end
+  subgraph L2["2. Single entry point"]
+    F["BankAnalyzerFacade"]
+  end
+  subgraph L3["3. Services (modules/)"]
+    direction LR
+    AUTH["Authentication<br/>AuthService"]
+    S1["Statement reading<br/>BankStatementLoader"]
+    S2["Currency<br/>CurrencyConverter"]
+    S3["Classification<br/>TransactionClassifier"]
+    S4["Analytics<br/>Analytics, Advisor, Alerts"]
+  end
+  subgraph L4["4. Persistence"]
+    direction LR
+    R["MySql...Repository"] --> DB[("MySQL")]
+  end
+
+  U --> L1
+  AP --> AUTH
+  DA --> F
+  F --> S1
+  F --> S2
+  F --> S3
+  F --> S4
+  F --> R
+  AUTH --> DB

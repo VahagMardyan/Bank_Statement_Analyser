@@ -1,0 +1,62 @@
+---
+title: 15 Database (db/schema.sql)
+---
+erDiagram
+  users ||--o{ transactions : "transactions"
+  users ||--o{ budgets : "budgets"
+  users ||--o{ recurring_payments : "recurring payments"
+  users ||--o{ user_rules : "own rules"
+  users ||--o{ training_examples : "ML examples"
+  users ||--o{ notifications_log : "sent emails"
+  users ||--o{ auth_tokens : "remember me"
+
+  users {
+    INT id PK
+    VARCHAR email
+    VARCHAR display_name
+    VARCHAR language
+  }
+  transactions {
+    INT id PK
+    INT user_id FK
+    DATETIME txn_date
+    TEXT description
+    DECIMAL amount
+    VARCHAR category
+  }
+  budgets {
+    INT user_id FK
+    VARCHAR category
+    DECIMAL monthly_limit
+  }
+  recurring_payments {
+    INT id PK
+    INT user_id FK
+    VARCHAR name
+    DECIMAL expected_amount
+    DATE next_due
+  }
+  user_rules {
+    INT id PK
+    INT user_id FK
+    VARCHAR keyword
+    VARCHAR category
+  }
+  training_examples {
+    INT id PK
+    INT user_id FK
+    TEXT text
+    VARCHAR category
+  }
+  notifications_log {
+    INT id PK
+    INT user_id FK
+    VARCHAR kind
+    DATETIME sent_at
+  }
+  auth_tokens {
+    INT id PK
+    INT user_id FK
+    CHAR selector
+    DATETIME expires_at
+  }

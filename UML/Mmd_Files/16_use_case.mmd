@@ -1,0 +1,18 @@
+---
+title: 16 Use cases (Use case)
+---
+flowchart LR
+  user(["👤 User"])
+  a(["Sign up / sign in"])
+  b(["Upload statement"])
+  c(["Correct a category"])
+  d(["View charts"])
+  e(["Export to CSV / Excel"])
+  f(["Set budgets"])
+  g(["View recurring payments"])
+  h(["Get spending advice"])
+  i(["View alerts"])
+  j(["Receive email reminders"])
+  sched(["⏰ send_reminders.py"])
+  user --- a & b & c & d & e & f & g & h & i & j
+  j --- sched
